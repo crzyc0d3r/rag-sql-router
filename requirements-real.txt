@@ -1,0 +1,17 @@
+# Real-mode dependencies: LlamaIndex orchestration, OpenRouter (Qwen3) LLM,
+# HuggingFace embeddings, Docling document conversion, Milvus vector store,
+# Cleanlab Codex validation and the Streamlit UI.
+-r requirements.txt
+llama-index>=0.12.52
+llama-index-llms-openrouter>=0.3.2
+llama-index-embeddings-huggingface>=0.5.5
+llama-index-readers-docling>=0.3.3
+llama-index-node-parser-docling>=0.3.2
+llama-index-vector-stores-milvus>=0.8.7
+pymilvus>=2.5.14
+cleanlab-codex>=1.0.26
+sqlalchemy>=2.0.42
+python-dotenv>=1.1.1
+streamlit>=1.47.1
+nest-asyncio>=1.6.0
+torch>=2.7.1

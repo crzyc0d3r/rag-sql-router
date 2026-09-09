@@ -1,0 +1,5 @@
+# Core (offline mode): stdlib + numpy; pytest for the test suite.
+numpy>=1.24
+pytest>=7.0
+# Optional UI (offline mode works in the Streamlit app too):
+# streamlit>=1.35

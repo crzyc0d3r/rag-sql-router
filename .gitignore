@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+.env
+city_database.sqlite
+*.sqlite-journal
+.streamlit/secrets.toml
+# Milvus standalone artifacts (bash standalone_embed.sh start)
+standalone_embed.sh
+volumes/
+embedEtcd.yaml
+user.yaml
+# Uploaded documents saved by the Streamlit app
+uploads/
