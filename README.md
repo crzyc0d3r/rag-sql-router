@@ -1,9 +1,8 @@
-# rag-sql-router
+# Routing questions between RAG and SQL
 
-A trustworthy hybrid agentic RAG workflow: every question is routed to a **Text-to-SQL** tool
-(SQL database) or a **document RAG** tool (vector store), the tool runs, an answer is generated
-from the enriched context, and the answer is **validated with a trust score before the user sees
-it**. Low-trust answers are guard-railed to a safe fallback instead of being shown.
+Route each question to SQL for structured data or to document retrieval for text. The workflow generates an answer from the tool output and checks it against a trust threshold. A low score triggers a fallback response.
+
+[Run the project](#run-it) · [Code map](#code-map)
 
 The project ships two interchangeable implementations behind the same interfaces:
 
@@ -54,69 +53,47 @@ the SQL path.
 
 | File | Responsibility |
 | --- | --- |
-| `app.py` | Streamlit chat UI: mode switch, session-only API keys, document upload, database viewer (table + bar chart + read-only SQL box), per-message Trust Score badge and "Evaluation details" panel |
-| `conftest.py` | Makes the package importable without installation; shared pytest fixtures (temp database, document store, offline workflow) |
-| `pyproject.toml` | Package metadata, `rag-sql-router` console script, pytest configuration |
-| `requirements.txt` / `requirements-real.txt` | Core dependencies (numpy, pytest) / optional real-mode stack (LlamaIndex, OpenRouter, HuggingFace embeddings, Docling, Milvus, Cleanlab Codex, SQLAlchemy, Streamlit, torch) |
-| `.env.example` | Placeholder environment variables (`OPENROUTER_API_KEY`, `CODEX_API_KEY`, `MILVUS_URI`, ...) |
-| `.gitignore` | Ignores secrets, the generated SQLite file, caches and Milvus docker artifacts |
-| `.streamlit/config.toml` | Disables Streamlit usage statistics |
-| `rag_sql_router/__init__.py` | Package exports and version |
-| `rag_sql_router/__main__.py` | `python -m rag_sql_router` entry point |
-| `rag_sql_router/cli.py` | `ask` and `init-db` commands, mode resolution, text/JSON rendering of a `WorkflowResult` |
-| `rag_sql_router/config.py` | `Settings` (paths, threshold, top_k, model, keys), minimal `.env` loader, `auto`/`offline`/`real` mode resolution |
-| `rag_sql_router/factory.py` | Assembles the offline workflow or the real LlamaIndex workflow behind one `build_workflow(settings)` call |
-| `rag_sql_router/core/__init__.py` | Re-exports the framework-free core API |
-| `rag_sql_router/core/db.py` | Creates and seeds the `city_stats` SQLite table (script + function); read-only connections; SELECT-only SQL guard |
-| `rag_sql_router/core/text2sql.py` | Deterministic, schema-aware natural-language -> SQL templates with case-insensitive entity matching against table values; returns SQL, parameters and a natural-language answer, or an honest "could not translate" |
-| `rag_sql_router/core/retrieval.py` | Loads `.md`/`.txt` files, heading-aware chunking, hashed TF-IDF embeddings over numpy with cosine retrieval, extractive answerer that refuses when overlap is too low |
-| `rag_sql_router/core/tools.py` | `Tool` interface (`translate` / `execute` / `generate_answer`) plus the offline `SQLTool` and `DocumentTool` |
-| `rag_sql_router/core/router.py` | `Router` interface, keyword `KeywordRouter`, the five-step `HybridWorkflow`, `WorkflowResult` and the step trace |
-| `rag_sql_router/core/validation.py` | `Validator` interface, `TrustReport` / `EvalCheck`, guardrail application, heuristic `LocalValidator` |
-| `rag_sql_router/core/textutils.py` | Tokenizer, stemmer, stopwords and markdown-aware sentence splitter shared by retrieval, routing and validation |
-| `rag_sql_router/backends/__init__.py` | Lazy-import helpers and `MissingDependencyError` with actionable install messages |
-| `rag_sql_router/backends/openrouter_llm.py` | LlamaIndex `OpenRouter` LLM factory (Qwen3, tool calling) and the `BAAI/bge-small-en-v1.5` embedding model |
-| `rag_sql_router/backends/llamaindex_tools.py` | `sql_tool` (`QueryEngineTool` over `NLSQLTableQueryEngine` + SQLAlchemy) and `document_tool` (Docling + `MarkdownNodeParser` + `MilvusVectorStore`, dim 384) that validates with the configured `Validator` |
-| `rag_sql_router/backends/llamaindex_workflow.py` | Event-driven `RouterOutputAgentWorkflow` (LlamaIndex `Workflow`/`step`/`Context`) and the `LlamaIndexHybridWorkflow` adapter that returns a `WorkflowResult` |
-| `rag_sql_router/backends/codex_validator.py` | Cleanlab Codex implementation of `Validator` (`Client().create_project`, `Project.from_access_key`, `project.validate(...)`) mapped onto `TrustReport` |
-| `sample_docs/travel_policy.md` | Fictional travel and expense policy used by the offline document tool |
-| `sample_docs/product_faq.md` | Fictional smart-thermostat FAQ |
-| `sample_docs/remote_work_handbook.md` | Fictional remote-work handbook |
-| `tests/test_db.py` | Seeding, distinct values, SELECT-only guard, SQLite-level read-only connections |
-| `tests/test_text2sql.py` | Sixteen question templates, case-insensitive entities, number parsing, refusal of unknown questions |
-| `tests/test_retrieval.py` | Chunking, right-document retrieval, extractive grounding sentence, refusal on low overlap, text helpers |
-| `tests/test_router.py` | Population/state questions -> `sql_tool`, policy questions -> `document_tool`, single-tool and empty cases |
-| `tests/test_validation.py` | Trust report fields, high trust for grounded answers, guardrail for refusals/failures, configurable threshold, serialization |
-| `tests/test_workflow.py` | End-to-end offline workflow: SQL, document, guardrailed unanswerable questions, trace, JSON output |
-| `tests/test_cli.py` | `init-db` and `ask` smoke tests through `python -m rag_sql_router` |
-| `tests/test_backends.py` | Clean `ImportError`s without llama-index / cleanlab-codex; Codex response mapping with a fake project; mode resolution |
-| `tests/test_app.py` | Headless Streamlit UI test with `AppTest` (skipped when streamlit is not installed) |
+| [`app.py`](app.py) | Streamlit chat UI: mode switch, session-only API keys, document upload, database viewer (table + bar chart + read-only SQL box), per-message Trust Score badge and "Evaluation details" panel |
+| [`conftest.py`](conftest.py) | Makes the package importable without installation; shared pytest fixtures (temp database, document store, offline workflow) |
+| [`pyproject.toml`](pyproject.toml) | Package metadata, `rag-sql-router` console script, pytest configuration |
+| [`requirements.txt`](requirements.txt) / `requirements-real.txt` | Core dependencies (numpy, pytest) / optional real-mode stack (LlamaIndex, OpenRouter, HuggingFace embeddings, Docling, Milvus, Cleanlab Codex, SQLAlchemy, Streamlit, torch) |
+| [`.env.example`](.env.example) | Placeholder environment variables (`OPENROUTER_API_KEY`, `CODEX_API_KEY`, `MILVUS_URI`, ...) |
+| [`.gitignore`](.gitignore) | Ignores secrets, the generated SQLite file, caches and Milvus docker artifacts |
+| [`.streamlit/config.toml`](.streamlit/config.toml) | Disables Streamlit usage statistics |
+| [`rag_sql_router/__init__.py`](rag_sql_router/__init__.py) | Package exports and version |
+| [`rag_sql_router/__main__.py`](rag_sql_router/__main__.py) | `python -m rag_sql_router` entry point |
+| [`rag_sql_router/cli.py`](rag_sql_router/cli.py) | `ask` and `init-db` commands, mode resolution, text/JSON rendering of a `WorkflowResult` |
+| [`rag_sql_router/config.py`](rag_sql_router/config.py) | `Settings` (paths, threshold, top_k, model, keys), minimal `.env` loader, `auto`/`offline`/`real` mode resolution |
+| [`rag_sql_router/factory.py`](rag_sql_router/factory.py) | Assembles the offline workflow or the real LlamaIndex workflow behind one `build_workflow(settings)` call |
+| [`rag_sql_router/core/__init__.py`](rag_sql_router/core/__init__.py) | Re-exports the framework-free core API |
+| [`rag_sql_router/core/db.py`](rag_sql_router/core/db.py) | Creates and seeds the `city_stats` SQLite table (script + function); read-only connections; SELECT-only SQL guard |
+| [`rag_sql_router/core/text2sql.py`](rag_sql_router/core/text2sql.py) | Deterministic, schema-aware natural-language -> SQL templates with case-insensitive entity matching against table values; returns SQL, parameters and a natural-language answer, or an honest "could not translate" |
+| [`rag_sql_router/core/retrieval.py`](rag_sql_router/core/retrieval.py) | Loads `.md`/`.txt` files, heading-aware chunking, hashed TF-IDF embeddings over numpy with cosine retrieval, extractive answerer that refuses when overlap is too low |
+| [`rag_sql_router/core/tools.py`](rag_sql_router/core/tools.py) | `Tool` interface (`translate` / `execute` / `generate_answer`) plus the offline `SQLTool` and `DocumentTool` |
+| [`rag_sql_router/core/router.py`](rag_sql_router/core/router.py) | `Router` interface, keyword `KeywordRouter`, the five-step `HybridWorkflow`, `WorkflowResult` and the step trace |
+| [`rag_sql_router/core/validation.py`](rag_sql_router/core/validation.py) | `Validator` interface, `TrustReport` / `EvalCheck`, guardrail application, heuristic `LocalValidator` |
+| [`rag_sql_router/core/textutils.py`](rag_sql_router/core/textutils.py) | Tokenizer, stemmer, stopwords and markdown-aware sentence splitter shared by retrieval, routing and validation |
+| [`rag_sql_router/backends/__init__.py`](rag_sql_router/backends/__init__.py) | Lazy-import helpers and `MissingDependencyError` with actionable install messages |
+| [`rag_sql_router/backends/openrouter_llm.py`](rag_sql_router/backends/openrouter_llm.py) | LlamaIndex `OpenRouter` LLM factory (Qwen3, tool calling) and the `BAAI/bge-small-en-v1.5` embedding model |
+| [`rag_sql_router/backends/llamaindex_tools.py`](rag_sql_router/backends/llamaindex_tools.py) | `sql_tool` (`QueryEngineTool` over `NLSQLTableQueryEngine` + SQLAlchemy) and `document_tool` (Docling + `MarkdownNodeParser` + `MilvusVectorStore`, dim 384) that validates with the configured `Validator` |
+| [`rag_sql_router/backends/llamaindex_workflow.py`](rag_sql_router/backends/llamaindex_workflow.py) | Event-driven `RouterOutputAgentWorkflow` (LlamaIndex `Workflow`/`step`/`Context`) and the `LlamaIndexHybridWorkflow` adapter that returns a `WorkflowResult` |
+| [`rag_sql_router/backends/codex_validator.py`](rag_sql_router/backends/codex_validator.py) | Cleanlab Codex implementation of `Validator` (`Client().create_project`, `Project.from_access_key`, `project.validate(...)`) mapped onto `TrustReport` |
+| [`sample_docs/travel_policy.md`](sample_docs/travel_policy.md) | Fictional travel and expense policy used by the offline document tool |
+| [`sample_docs/product_faq.md`](sample_docs/product_faq.md) | Fictional smart-thermostat FAQ |
+| [`sample_docs/remote_work_handbook.md`](sample_docs/remote_work_handbook.md) | Fictional remote-work handbook |
+| [`tests/test_db.py`](tests/test_db.py) | Seeding, distinct values, SELECT-only guard, SQLite-level read-only connections |
+| [`tests/test_text2sql.py`](tests/test_text2sql.py) | Sixteen question templates, case-insensitive entities, number parsing, refusal of unknown questions |
+| [`tests/test_retrieval.py`](tests/test_retrieval.py) | Chunking, right-document retrieval, extractive grounding sentence, refusal on low overlap, text helpers |
+| [`tests/test_router.py`](tests/test_router.py) | Population/state questions -> `sql_tool`, policy questions -> `document_tool`, single-tool and empty cases |
+| [`tests/test_validation.py`](tests/test_validation.py) | Trust report fields, high trust for grounded answers, guardrail for refusals/failures, configurable threshold, serialization |
+| [`tests/test_workflow.py`](tests/test_workflow.py) | End-to-end offline workflow: SQL, document, guardrailed unanswerable questions, trace, JSON output |
+| [`tests/test_cli.py`](tests/test_cli.py) | `init-db` and `ask` smoke tests through `python -m rag_sql_router` |
+| [`tests/test_backends.py`](tests/test_backends.py) | Clean `ImportError`s without llama-index / cleanlab-codex; Codex response mapping with a fake project; mode resolution |
+| [`tests/test_app.py`](tests/test_app.py) | Headless Streamlit UI test with `AppTest` (skipped when streamlit is not installed) |
 
 ## How the pieces fit together
 
-```mermaid
-flowchart TD
-    Q[User question] --> R{1. Router<br/>LLM tool calling / keyword rules}
-    R -->|sql_tool| S2[2. NL -> SQL<br/>NLSQLTableQueryEngine / template engine]
-    R -->|document_tool| D2[2. NL -> retrieval query<br/>bge-small embedding / hashed TF-IDF]
-    S2 --> S3[3. Execute read-only SQL<br/>SQLite city_stats]
-    D2 --> D3[3. Retrieve top-k chunks<br/>Milvus / numpy cosine]
-    S3 --> G[4. Answer generation<br/>LLM / template + extractive answerer]
-    D3 --> G
-    G --> V{5. Validator<br/>Cleanlab Codex / LocalValidator}
-    V -->|trust >= threshold| A[Answer + Trust Score + evaluation details]
-    V -->|should_guardrail| F[Safe fallback message]
-    V -->|escalated_to_sme| E[Expert answer]
-    A --> UI[Streamlit chat / CLI]
-    F --> UI
-    E --> UI
-
-    subgraph Backends layer - same interfaces
-        direction LR
-        OFF[core/: db, text2sql, retrieval, tools, router, validation]
-        REAL[backends/: openrouter_llm, llamaindex_tools, llamaindex_workflow, codex_validator]
-    end
-```
+![Routing questions between RAG and SQL · Architecture and data flow](docs/architecture.svg)
 
 Both layers produce the same `WorkflowResult` (answer, tool used, SQL or retrieved chunks,
 `TrustReport`, step trace), so the CLI and the UI do not care which mode produced it.
